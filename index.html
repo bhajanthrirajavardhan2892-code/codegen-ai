@@ -5,257 +5,378 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>CodeGen AI</title>
+
 <style>
-*{box-sizing:border-box;margin:0;padding:0}
-body{font-family:Arial,sans-serif;background:#080d1b;color:#fff}
-header{padding:20px 6%;background:#111c33;border-bottom:1px solid #304364;display:flex;justify-content:space-between;align-items:center}
-.logo{font-size:25px;font-weight:bold;color:#69a7ff}
-.tag{font-size:10px;color:#aabbd8;letter-spacing:2px}
-main{max-width:1050px;width:92%;margin:auto}
-.hero{text-align:center;padding:55px 10px 35px}
-.hero h1{font-size:clamp(30px,5vw,48px);background:linear-gradient(90deg,#55a5ff,#b47aff);background-clip:text;color:transparent;margin-bottom:15px}
-.hero p{color:#aabbd8;line-height:1.7}
-.panel{background:#111c33;border:1px solid #283958;border-radius:15px;padding:25px;margin-bottom:25px}
-h2{font-size:20px;margin-bottom:18px}
-textarea{width:100%;height:145px;background:#091326;border:1px solid #344b70;border-radius:10px;padding:15px;color:white;font-size:15px;resize:vertical;outline:none;margin-bottom:25px}
-textarea:focus{border-color:#60a5fa}
-.languages{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:11px;margin-bottom:25px}
-.languages label{background:#1b2943;border:1px solid #304364;padding:13px;border-radius:8px;display:flex;gap:9px;align-items:center;cursor:pointer}
-.languages label:has(input:checked){border-color:#60a5fa;background:#263c60}
-.languages input{accent-color:#60a5fa;width:17px;height:17px}
-button{background:linear-gradient(90deg,#287cf0,#8254e8);border:0;color:white;padding:13px 18px;border-radius:8px;font-weight:bold;cursor:pointer}
-button:disabled{opacity:.5;cursor:not-allowed}
-#generateBtn{width:100%;padding:17px;font-size:17px}
-#status{margin-top:15px;color:#91bfff;text-align:center;line-height:1.6}
-.code-card{background:#091326;border:1px solid #304364;border-radius:10px;overflow:hidden;margin-top:18px}
-.code-header{display:flex;justify-content:space-between;align-items:center;padding:13px;background:#1b2943;gap:10px}
-.code-header button{padding:8px 12px;font-size:12px}
-pre{padding:18px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;color:#a9d6ff;font-size:13px;line-height:1.7;max-height:450px}
-.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}
-.actions button{flex:1}
-.notice{font-size:12px;color:#9eafd0;line-height:1.6;margin-top:16px}
-footer{text-align:center;padding:25px;color:#8192af;border-top:1px solid #253451;margin-top:30px}
-@media(max-width:600px){header{padding:17px}.tag{font-size:8px}.panel{padding:17px}.hero{padding-top:38px}}
+*{box-sizing:border-box}
+body{
+ margin:0;
+ font-family:Arial,sans-serif;
+ background:#080b16;
+ color:white;
+}
+header{
+ padding:25px 6%;
+ background:#11182c;
+ border-bottom:1px solid #343c55;
+}
+header h1{margin:0;color:#8ba7ff;font-size:28px}
+header p{color:#aabbd8}
+main{max-width:1000px;width:92%;margin:35px auto}
+.panel{
+ background:#11182c;
+ border:1px solid #46516b;
+ border-radius:20px;
+ padding:25px;
+ margin-bottom:25px;
+}
+h2{font-size:22px}
+textarea{
+ width:100%;
+ min-height:150px;
+ padding:16px;
+ border-radius:12px;
+ border:1px solid #64718e;
+ background:#080d1c;
+ color:white;
+ font-size:16px;
+ resize:vertical;
+}
+.languages{
+ display:grid;
+ grid-template-columns:repeat(auto-fit,minmax(140px,1fr));
+ gap:12px;
+}
+.languages label{
+ display:flex;
+ align-items:center;
+ gap:10px;
+ padding:14px;
+ background:#1b2943;
+ border:1px solid #53617d;
+ border-radius:10px;
+ cursor:pointer;
+}
+.languages input{width:18px;height:18px}
+button{
+ border:0;
+ border-radius:10px;
+ padding:14px 20px;
+ font-size:16px;
+ font-weight:bold;
+ cursor:pointer;
+ color:white;
+}
+.generate{
+ width:100%;
+ margin-top:25px;
+ background:linear-gradient(100deg,#287cf5,#8b4eea);
+ font-size:20px;
+}
+button:disabled{opacity:.5;cursor:wait}
+#status{margin-top:20px;color:#a9c5ff;line-height:1.6}
+.code-card{
+ margin:20px 0;
+ background:#080d1c;
+ border:1px solid #46516b;
+ border-radius:12px;
+ overflow:hidden;
+}
+.code-header{
+ display:flex;
+ justify-content:space-between;
+ align-items:center;
+ flex-wrap:wrap;
+ gap:10px;
+ padding:13px;
+ background:#1b2943;
+}
+.code-header button{background:#3454a5;padding:9px 14px}
+pre{
+ margin:0;
+ padding:18px;
+ overflow:auto;
+ white-space:pre;
+ max-height:500px;
+ color:#d8e6ff;
+ font-size:13px;
+ line-height:1.6;
+}
+.actions{
+ display:flex;
+ gap:12px;
+ flex-wrap:wrap;
+ margin-top:20px;
+}
+.actions button{background:#344e9b;flex:1}
+.empty{color:#f5a9b0;line-height:1.6}
+footer{text-align:center;padding:30px;color:#8b9ab8}
 </style>
 </head>
+
 <body>
 
 <header>
-<div class="logo">⚡ CodeGen AI</div>
-<div class="tag">AI PROGRAMMING ASSISTANT</div>
+<h1>⚡ CodeGen AI</h1>
+<p>AI-powered multi-language programming code generator</p>
 </header>
 
 <main>
-<section class="hero">
-<h1>Turn Your Ideas Into Code</h1>
-<p>Explain your idea. Select your languages. Let AI generate your code.</p>
-</section>
 
 <section class="panel">
 <h2>Describe Your Project</h2>
-<textarea id="prompt" placeholder="Example: Create a modern calculator with addition, subtraction, multiplication and division..."></textarea>
+
+<textarea id="prompt" placeholder="Explain what application or program you want to create..."></textarea>
 
 <h2>Select Programming Languages</h2>
+
 <div class="languages" id="languages">
-<label><input type="checkbox" value="HTML"> HTML</label>
-<label><input type="checkbox" value="CSS"> CSS</label>
-<label><input type="checkbox" value="JavaScript"> JavaScript</label>
-<label><input type="checkbox" value="Python"> Python</label>
-<label><input type="checkbox" value="Java"> Java</label>
-<label><input type="checkbox" value="C"> C</label>
-<label><input type="checkbox" value="C++"> C++</label>
-<label><input type="checkbox" value="PHP"> PHP</label>
-<label><input type="checkbox" value="SQL"> SQL</label>
-<label><input type="checkbox" value="TypeScript"> TypeScript</label>
-<label><input type="checkbox" value="C#"> C#</label>
-<label><input type="checkbox" value="Go"> Go</label>
-<label><input type="checkbox" value="Ruby"> Ruby</label>
-<label><input type="checkbox" value="Kotlin"> Kotlin</label>
-<label><input type="checkbox" value="Swift"> Swift</label>
-<label><input type="checkbox" value="Dart"> Dart</label>
-<label><input type="checkbox" value="Rust"> Rust</label>
+<label><input type="checkbox" value="HTML">HTML</label>
+<label><input type="checkbox" value="CSS">CSS</label>
+<label><input type="checkbox" value="JavaScript">JavaScript</label>
+<label><input type="checkbox" value="Python">Python</label>
+<label><input type="checkbox" value="Java">Java</label>
+<label><input type="checkbox" value="C">C</label>
+<label><input type="checkbox" value="C++">C++</label>
+<label><input type="checkbox" value="PHP">PHP</label>
+<label><input type="checkbox" value="SQL">SQL</label>
+<label><input type="checkbox" value="TypeScript">TypeScript</label>
+<label><input type="checkbox" value="C#">C#</label>
+<label><input type="checkbox" value="Go">Go</label>
+<label><input type="checkbox" value="Ruby">Ruby</label>
+<label><input type="checkbox" value="Kotlin">Kotlin</label>
+<label><input type="checkbox" value="Swift">Swift</label>
+<label><input type="checkbox" value="Dart">Dart</label>
+<label><input type="checkbox" value="Rust">Rust</label>
 </div>
 
-<button id="generateBtn">⚡ Generate Code</button>
-<p id="status" aria-live="polite"></p>
-<p class="notice">Your API key is protected on the server. Never enter it into this page.</p>
+<button class="generate" id="generateBtn" onclick="generateCode()">
+⚡ Generate Code
+</button>
+
+<div id="status"></div>
 </section>
 
 <section class="panel">
 <h2>Generated Programming Codes</h2>
-<div id="codeOutput">
-<p style="color:#9eafd0">Your generated code will appear here.</p>
+
+<div id="results">
+<p class="empty">Your generated codes will appear here.</p>
 </div>
+
 <div class="actions">
-<button id="downloadAll" disabled>Download All ZIP</button>
+<button onclick="downloadAll()">⬇ Download All Codes</button>
+<button onclick="copyAll()">📋 Copy All Codes</button>
 </div>
 </section>
+
 </main>
 
-<footer>© 2026 CodeGen AI | Build Your Ideas</footer>
+<footer>
+<p>CodeGen AI · Powered by Google Gemini</p>
+</footer>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script>
-const promptBox=document.getElementById("prompt");
-const statusBox=document.getElementById("status");
-const output=document.getElementById("codeOutput");
-const generateBtn=document.getElementById("generateBtn");
-const downloadAll=document.getElementById("downloadAll");
+let generatedCodes = {};
 
-const extensions={
-HTML:"html",CSS:"css",JavaScript:"js",Python:"py",
-Java:"java",C:"c","C++":"cpp",PHP:"php",SQL:"sql",
-TypeScript:"ts","C#":"cs",Go:"go",Ruby:"rb",
-Kotlin:"kt",Swift:"swift",Dart:"dart",Rust:"rs"
-};
+async function generateCode(){
 
-let generated={};
+ const prompt = document.getElementById("prompt").value.trim();
 
-function showCode(language,code){
-generated[language]=code;
+ const languages = Array.from(
+ document.querySelectorAll('#languages input:checked')
+ ).map(input => input.value);
 
-const card=document.createElement("div");
-card.className="code-card";
+ const status = document.getElementById("status");
+ const results = document.getElementById("results");
+ const button = document.getElementById("generateBtn");
 
-const top=document.createElement("div");
-top.className="code-header";
+ if(!prompt){
+  alert("Please describe your project.");
+  return;
+ }
 
-const title=document.createElement("strong");
-title.textContent=language;
+ if(languages.length === 0){
+  alert("Please select at least one programming language.");
+  return;
+ }
 
-const controls=document.createElement("div");
-controls.style.display="flex";
-controls.style.gap="7px";
+ button.disabled = true;
+ button.textContent = "Generating...";
+ status.textContent = "Connecting to Gemini AI. Please wait...";
+ results.innerHTML = "";
+ generatedCodes = {};
 
-const copy=document.createElement("button");
-copy.textContent="Copy";
-copy.onclick=async()=>{
-try{
-await navigator.clipboard.writeText(code);
-copy.textContent="Copied!";
-setTimeout(()=>copy.textContent="Copy",1500);
-}catch(e){
-statusBox.textContent="Clipboard unavailable. Select and copy the code manually.";
-}
-};
+ try{
 
-const download=document.createElement("button");
-download.textContent="Download";
-download.onclick=()=>saveFile(language,code);
+  const response = await fetch("/.netlify/functions/generate",{
+   method:"POST",
+   headers:{
+    "Content-Type":"application/json"
+   },
+   body:JSON.stringify({
+    prompt:prompt,
+    languages:languages
+   })
+  });
 
-controls.append(copy,download);
-top.append(title,controls);
+  const raw = await response.text();
 
-const pre=document.createElement("pre");
-const codeElement=document.createElement("code");
-codeElement.textContent=code;
-pre.append(codeElement);
+  let data;
 
-card.append(top,pre);
-output.append(card);
-}
+  try{
+   data = JSON.parse(raw);
+  }catch(error){
+   throw new Error(
+    "Backend returned an invalid response. Check the Netlify function deployment."
+   );
+  }
 
-function saveFile(language,code){
-const blob=new Blob([code],{type:"text/plain;charset=utf-8"});
-const url=URL.createObjectURL(blob);
-const a=document.createElement("a");
-a.href=url;
-a.download="project."+extensions[language];
-a.click();
-setTimeout(()=>URL.revokeObjectURL(url),1000);
-}
+  if(!response.ok){
+   throw new Error(data.error || "Backend request failed.");
+  }
 
-generateBtn.addEventListener("click",async()=>{
-const prompt=promptBox.value.trim();
-const languages=[...document.querySelectorAll("#languages input:checked")].map(x=>x.value);
+  if(!data.codes || typeof data.codes !== "object"){
+   throw new Error("No programming codes were returned.");
+  }
 
-if(!prompt){
-statusBox.textContent="Please describe your project first.";
-promptBox.focus();
-return;
-}
+  generatedCodes = data.codes;
 
-if(!languages.length){
-statusBox.textContent="Please select at least one programming language.";
-return;
-}
+  if(Object.keys(generatedCodes).length === 0){
+   throw new Error("No codes were generated. Please try again.");
+  }
 
-generateBtn.disabled=true;
-generateBtn.textContent="Generating...";
-downloadAll.disabled=true;
-statusBox.textContent="Connecting to AI. Please wait...";
-output.innerHTML="";
-generated={};
+  displayCodes();
 
-try{
-const response=await fetch("/.netlify/functions/generate",{
-method:"POST",
-headers:{"Content-Type":"application/json"},
-body:JSON.stringify({prompt,languages})
-});
+  status.textContent = "✓ Code generation completed successfully!";
 
-const data=await response.json();
+ }catch(error){
 
-if(!response.ok){
-throw new Error(data.error||"AI generation failed.");
+  status.textContent = "Error: " + error.message;
+
+  results.innerHTML =
+   '<p class="empty">Code generation failed. Please check your backend configuration and try again.</p>';
+
+ }finally{
+
+  button.disabled = false;
+  button.textContent = "⚡ Generate Code";
+
+ }
 }
 
-if(!data.codes||typeof data.codes!=="object"){
-throw new Error("Invalid response from AI backend.");
+function displayCodes(){
+
+ const results = document.getElementById("results");
+ results.innerHTML = "";
+
+ for(const [language,code] of Object.entries(generatedCodes)){
+
+  const card = document.createElement("div");
+  card.className = "code-card";
+
+  const header = document.createElement("div");
+  header.className = "code-header";
+
+  const title = document.createElement("strong");
+  title.textContent = language;
+
+  const copyButton = document.createElement("button");
+  copyButton.textContent = "Copy Code";
+  copyButton.onclick = () => copyCode(code);
+
+  const downloadButton = document.createElement("button");
+  downloadButton.textContent = "Download";
+  downloadButton.onclick = () => downloadCode(language,code);
+
+  const buttons = document.createElement("div");
+  buttons.append(copyButton,downloadButton);
+
+  header.append(title,buttons);
+
+  const pre = document.createElement("pre");
+  const codeElement = document.createElement("code");
+  codeElement.textContent = code;
+
+  pre.appendChild(codeElement);
+  card.append(header,pre);
+  results.appendChild(card);
+ }
 }
 
-for(const language of languages){
-const code=data.codes[language];
-if(typeof code==="string"&&code.trim()){
-showCode(language,code);
-}
-}
-
-if(!Object.keys(generated).length){
-throw new Error("No code was returned. Please try again.");
+async function copyCode(code){
+ try{
+  await navigator.clipboard.writeText(code);
+  alert("Code copied successfully!");
+ }catch(error){
+  alert("Copy failed. Please select and copy the code manually.");
+ }
 }
 
-downloadAll.disabled=false;
-statusBox.textContent="Successfully generated "+Object.keys(generated).length+" programming file(s)!";
+async function copyAll(){
 
-}catch(error){
-statusBox.textContent="Error: "+error.message;
-if(!Object.keys(generated).length){
-output.innerHTML="<p style='color:#ff9b9b'>Code generation failed. Please try again after backend setup.</p>";
-}
-}finally{
-generateBtn.disabled=false;
-generateBtn.textContent="⚡ Generate Code";
-}
-});
+ if(Object.keys(generatedCodes).length === 0){
+  alert("Generate code first.");
+  return;
+ }
 
-downloadAll.addEventListener("click",async()=>{
-if(!Object.keys(generated).length)return;
+ const all = Object.entries(generatedCodes)
+ .map(([language,code]) => "===== "+language+" =====\n"+code)
+ .join("\n\n");
 
-if(typeof JSZip==="undefined"){
-statusBox.textContent="ZIP library unavailable. Download files individually.";
-return;
+ await copyCode(all);
 }
 
-try{
-const zip=new JSZip();
+function downloadCode(language,code){
 
-for(const [language,code] of Object.entries(generated)){
-zip.file("project."+extensions[language],code);
+ const extensions = {
+  HTML:"html",
+  CSS:"css",
+  JavaScript:"js",
+  Python:"py",
+  Java:"java",
+  C:"c",
+  "C++":"cpp",
+  PHP:"php",
+  SQL:"sql",
+  TypeScript:"ts",
+  "C#":"cs",
+  Go:"go",
+  Ruby:"rb",
+  Kotlin:"kt",
+  Swift:"swift",
+  Dart:"dart",
+  Rust:"rs"
+ };
+
+ const extension = extensions[language] || "txt";
+
+ const blob = new Blob([code],{
+  type:"text/plain;charset=utf-8"
+ });
+
+ const url = URL.createObjectURL(blob);
+ const link = document.createElement("a");
+
+ link.href = url;
+ link.download = "CodeGen-"+language+"."+extension;
+ link.click();
+
+ URL.revokeObjectURL(url);
 }
 
-const blob=await zip.generateAsync({type:"blob"});
-const url=URL.createObjectURL(blob);
-const a=document.createElement("a");
-a.href=url;
-a.download="CodeGenAI-Project.zip";
-a.click();
-setTimeout(()=>URL.revokeObjectURL(url),1000);
-statusBox.textContent="ZIP download started!";
-}catch(error){
-statusBox.textContent="ZIP download failed: "+error.message;
+function downloadAll(){
+
+ if(Object.keys(generatedCodes).length === 0){
+  alert("Generate code first.");
+  return;
+ }
+
+ for(const [language,code] of Object.entries(generatedCodes)){
+  downloadCode(language,code);
+ }
 }
-});
 </script>
+
 </body>
-</html>
+  </html>
+  
