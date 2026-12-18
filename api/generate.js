@@ -8,29 +8,35 @@ module.exports = async (req, res) => {
 
   try {
     const apiKey = process.env.GEMINI_API_KEY;
+    const projectId = process.env.GEMINI_PROJECT_ID;
 
-    if (!apiKey) {
+    if (!apiKey || !projectId) {
       return res.status(500).json({
-        error: "GEMINI_API_KEY is missing in Vercel environment variables."
+        error: "Missing Gemini configuration.",
+        details: "Check GEMINI_API_KEY and GEMINI_PROJECT_ID in Vercel."
       });
     }
 
     const { prompt, languages } = req.body || {};
 
-    if (!prompt || typeof prompt !== "string" || !prompt.trim()) {
+    if (typeof prompt !== "string" || !prompt.trim()) {
       return res.status(400).json({
         error: "Please enter a project description."
       });
     }
 
-    const selectedLanguages = Array.isArray(languages) && languages.length
-      ? languages
-      : ["HTML", "CSS", "JavaScript"];
+    const selectedLanguages =
+      Array.isArray(languages) && languages.length
+        ? languages
+        : ["HTML", "CSS", "JavaScript"];
 
-    const apiUrl =
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent";
+    const endpoint =
+      "https://aiplatform.googleapis.com/v1/projects/" +
+      encodeURIComponent(projectId) +
+      "/locations/global/publishers/google/models/" +
+      "gemini-4-neon:generateContent";
 
-    const response = await fetch(apiUrl, {
+    const response = await fetch(endpoint, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -39,25 +45,29 @@ module.exports = async (req, res) => {
       body: JSON.stringify({
         systemInstruction: {
           parts: [{
-            text: `You are CodeGen AI, an expert programming assistant.
-Generate complete, working code for the requested programming languages.
-Return valid JSON only in this format:
-{"codes":{"HTML":"code here","CSS":"code here"}}
-Use the exact language names provided.
-Do not include Markdown code fences or explanations outside the JSON.`
+            text:
+              "You are CodeGen AI, an expert software developer. " +
+              "Generate complete, functional code for the requested languages. " +
+              "Return valid JSON only in this format: " +
+              '{"codes":{"HTML":"code","CSS":"code"}}. ' +
+              "Use the exact language names requested. " +
+              "Do not include Markdown fences or explanations outside JSON."
           }]
         },
         contents: [{
           role: "user",
           parts: [{
             text:
-              `Project description:\n${prompt}\n\n` +
-              `Generate code for these languages: ${selectedLanguages.join(", ")}`
+              "Project description:\n" + prompt +
+              "\nGenerate complete code for these languages: " +
+              selectedLanguages.join(", ")
           }]
         }],
         generationConfig: {
           responseMimeType: "application/json",
-          temperature: 0.3,
+          thinkingConfig: {
+            thinkingLevel: "HIGH"
+          },
           maxOutputTokens: 8192
         }
       })
@@ -67,8 +77,8 @@ Do not include Markdown code fences or explanations outside the JSON.`
 
     if (!response.ok) {
       return res.status(response.status).json({
-        error: "Gemini API request failed.",
-        details: data.error?.message || "Unknown Gemini API error"
+        error: "Gemini 4 Neon API request failed.",
+        details: data.error?.message || "Unknown Google API error."
       });
     }
 
@@ -79,7 +89,7 @@ Do not include Markdown code fences or explanations outside the JSON.`
 
     if (!generatedText) {
       return res.status(502).json({
-        error: "Gemini returned an empty response.",
+        error: "Gemini returned no code.",
         details: data.promptFeedback?.blockReason ||
           "No generated text was returned."
       });
