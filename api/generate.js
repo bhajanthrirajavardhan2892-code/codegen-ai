@@ -7,67 +7,85 @@ module.exports = async (req, res) => {
   }
 
   try {
-    const apiKey = process.env.OPENAI_API_KEY;
+    const apiKey = process.env.GEMINI_API_KEY;
 
     if (!apiKey) {
       return res.status(500).json({
-        error: "OPENAI_API_KEY is missing in Vercel environment variables."
+        error: "GEMINI_API_KEY is missing in Vercel environment variables."
       });
     }
 
     const { prompt, languages } = req.body || {};
 
-    if (!prompt || !prompt.trim()) {
+    if (!prompt || typeof prompt !== "string" || !prompt.trim()) {
       return res.status(400).json({
         error: "Please enter a project description."
       });
     }
 
-    const selectedLanguages = Array.isArray(languages)
+    const selectedLanguages = Array.isArray(languages) && languages.length
       ? languages
       : ["HTML", "CSS", "JavaScript"];
 
-    const response = await fetch(
-      "https://api.openai.com/v1/chat/completions",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${apiKey}`
+    const apiUrl =
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent";
+
+    const response = await fetch(apiUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey
+      },
+      body: JSON.stringify({
+        systemInstruction: {
+          parts: [{
+            text: `You are CodeGen AI, an expert programming assistant.
+Generate complete, working code for the requested programming languages.
+Return valid JSON only in this format:
+{"codes":{"HTML":"code here","CSS":"code here"}}
+Use the exact language names provided.
+Do not include Markdown code fences or explanations outside the JSON.`
+          }]
         },
-        body: JSON.stringify({
-          model: "gpt-4o-mini",
-          messages: [
-            {
-              role: "system",
-              content:
-                "You are CodeGen AI, an expert programming assistant. Generate complete, working code for the requested languages. Return valid JSON only, with a codes object whose keys are language names and values are code strings. Do not use Markdown code fences."
-            },
-            {
-              role: "user",
-              content:
-                `Project description: ${prompt}\n\nGenerate code for: ${selectedLanguages.join(", ")}`
-            }
-          ],
-          response_format: {
-            type: "json_object"
-          }
-        })
-      }
-    );
+        contents: [{
+          role: "user",
+          parts: [{
+            text:
+              `Project description:\n${prompt}\n\n` +
+              `Generate code for these languages: ${selectedLanguages.join(", ")}`
+          }]
+        }],
+        generationConfig: {
+          responseMimeType: "application/json",
+          temperature: 0.3,
+          maxOutputTokens: 8192
+        }
+      })
+    });
 
     const data = await response.json();
 
     if (!response.ok) {
       return res.status(response.status).json({
-        error: "OpenAI API request failed.",
-        details: data.error?.message || "Unknown API error"
+        error: "Gemini API request failed.",
+        details: data.error?.message || "Unknown Gemini API error"
       });
     }
 
-    const result = JSON.parse(
-      data.choices[0].message.content
-    );
+    const generatedText =
+      data.candidates?.[0]?.content?.parts
+        ?.map(part => part.text || "")
+        .join("");
+
+    if (!generatedText) {
+      return res.status(502).json({
+        error: "Gemini returned an empty response.",
+        details: data.promptFeedback?.blockReason ||
+          "No generated text was returned."
+      });
+    }
+
+    const result = JSON.parse(generatedText);
 
     return res.status(200).json({
       codes: result.codes || result
