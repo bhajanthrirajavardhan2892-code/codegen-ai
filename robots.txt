@@ -1,0 +1,5 @@
+
+User-agent: *
+Allow: /
+
+Sitemap: https://codegen-qojbyp7s9-bhajanthrirajavardhan2892-code.vercel.app/sitemap.xml
