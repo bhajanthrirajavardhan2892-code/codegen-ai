@@ -7,8 +7,8 @@ exports.handler = async function (event) {
     "Access-Control-Allow-Methods": "POST, OPTIONS"
   };
 
-  const reply = (statusCode, data) => ({
-    statusCode,
+  const reply = (status, data) => ({
+    statusCode: status,
     headers,
     body: JSON.stringify(data)
   });
@@ -24,25 +24,27 @@ exports.handler = async function (event) {
   }
 
   try {
-    const apiKey = process.env.GEMINI_API_KEY;
+    const key = process.env.GEMINI_API_KEY;
 
-    if (!apiKey) {
+    if (!key) {
       return reply(500, {
         error: "GEMINI_API_KEY is missing in Netlify."
       });
     }
 
-    let body;
+    const { prompt, languages } =
+      JSON.parse(event.body || "{}");
 
-    try {
-      body = JSON.parse(event.body || "{}");
-    } catch {
+    if (
+      typeof prompt !== "string" ||
+      !prompt.trim() ||
+      !Array.isArray(languages) ||
+      languages.length === 0
+    ) {
       return reply(400, {
-        error: "Invalid request JSON."
+        error: "Invalid prompt or language selection."
       });
     }
-
-    const { prompt, languages } = body;
 
     const allowed = [
       "HTML", "CSS", "JavaScript", "Python",
@@ -51,66 +53,35 @@ exports.handler = async function (event) {
       "Kotlin", "Swift", "Dart", "Rust"
     ];
 
-    if (
-      typeof prompt !== "string" ||
-      !prompt.trim() ||
-      prompt.length > 10000
-    ) {
+    if (!languages.every(x => allowed.includes(x))) {
       return reply(400, {
-        error: "Please enter a valid project description."
+        error: "Invalid language selected."
       });
     }
 
-    if (
-      !Array.isArray(languages) ||
-      languages.length === 0 ||
-      languages.length > 17 ||
-      !languages.every(lang => allowed.includes(lang))
-    ) {
-      return reply(400, {
-        error: "Please select valid programming languages."
-      });
-    }
-
-    const instruction = `
-You are CodeGen AI, an expert software developer.
-
-PROJECT DESCRIPTION:
-${prompt}
-
-Generate complete, working source code for these languages:
-${languages.join(", ")}
-
-IMPORTANT RULES:
-1. Generate code for every requested language.
-2. Each language must have its own separate code.
-3. Generate code based on the actual project description.
-4. Do not return Hello World unless requested.
-5. Include necessary imports, functions and components.
-6. Do not provide pseudocode.
-7. Return valid JSON only.
-8. Use exact language names as JSON keys.
-
-Required format:
-{
-  "codes": {
-    "HTML": "complete source code",
-    "CSS": "complete source code"
-  }
-}
-`;
-
-    const response = await fetch(
+    const apiResponse = await fetch(
       "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
       {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-goog-api-key": apiKey
+          "x-goog-api-key": key
         },
         body: JSON.stringify({
           contents: [{
-            parts: [{ text: instruction }]
+            parts: [{
+              text: `
+Generate complete code for this project:
+${prompt}
+
+Languages: ${languages.join(", ")}
+
+Return JSON only:
+{"codes":{"HTML":"complete code"}}
+
+Include every requested language as a separate key.
+`
+            }]
           }],
           generationConfig: {
             responseMimeType: "application/json",
@@ -121,84 +92,65 @@ Required format:
       }
     );
 
-    const rawResponse = await response.text();
+    const raw = await apiResponse.text();
 
-    let result;
-
-    try {
-      result = JSON.parse(rawResponse);
-    } catch {
-      return reply(502, {
-        error: "Gemini returned an unreadable response.",
-        details: rawResponse.slice(0, 1000)
-      });
-    }
-
-    if (!response.ok) {
-      return reply(response.status, {
-        error: result.error?.message ||
-          "Gemini API request failed.",
-        status: response.status
-      });
-    }
-
-    const generatedText =
-      result.candidates?.[0]?.content?.parts
-        ?.map(part => part.text || "")
-        .join("");
-
-    if (!generatedText) {
-      return reply(502, {
-        error: "Gemini returned no code.",
-        finishReason: result.candidates?.[0]?.finishReason ||
-          "Unknown"
-      });
-    }
-
-    let generated;
+    let data;
 
     try {
-      generated = JSON.parse(generatedText);
+      data = JSON.parse(raw);
     } catch {
-      const cleaned = generatedText
-        .replace(/^```json\s*/i, "")
-        .replace(/^```\s*/i, "")
-        .replace(/\s*```$/, "")
-        .trim();
-
-      try {
-        generated = JSON.parse(cleaned);
-      } catch {
-        return reply(502, {
-          error: "Gemini returned invalid JSON.",
-          details: generatedText.slice(0, 1000)
-        });
-      }
+      return reply(502, {
+        error: "Gemini returned non-JSON data.",
+        details: raw.slice(0, 1500)
+      });
     }
 
-    if (
-      !generated.codes ||
-      typeof generated.codes !== "object"
-    ) {
+    if (!apiResponse.ok) {
+      return reply(apiResponse.status, {
+        error: data.error?.message || "Gemini API error",
+        status: apiResponse.status
+      });
+    }
+
+    const output = data.candidates?.[0]?.content?.parts
+      ?.map(p => p.text || "")
+      .join("");
+
+    if (!output) {
       return reply(502, {
-        error: "Gemini did not return the expected code format."
+        error: "Gemini returned an empty response.",
+        finishReason: data.candidates?.[0]?.finishReason
+      });
+    }
+
+    let parsed;
+
+    try {
+      parsed = JSON.parse(output);
+    } catch {
+      return reply(502, {
+        error: "Gemini generated invalid JSON.",
+        details: output.slice(0, 1500)
+      });
+    }
+
+    if (!parsed.codes || typeof parsed.codes !== "object") {
+      return reply(502, {
+        error: "The generated response has no codes object."
       });
     }
 
     const codes = {};
 
-    for (const language of languages) {
-      if (
-        typeof generated.codes[language] === "string" &&
-        generated.codes[language].trim()
-      ) {
-        codes[language] = generated.codes[language];
+    for (const lang of languages) {
+      if (typeof parsed.codes[lang] === "string") {
+        codes[lang] = parsed.codes[lang];
       }
     }
 
     if (Object.keys(codes).length === 0) {
       return reply(502, {
-        error: "No usable programming code was generated."
+        error: "No requested language code was generated."
       });
     }
 
@@ -210,4 +162,4 @@ Required format:
     });
   }
 };
-    
+      
