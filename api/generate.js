@@ -1,159 +1,82 @@
 
-module.exports = async function handler(req, res) {
+module.exports = async (req, res) => {
   if (req.method !== "POST") {
     return res.status(405).json({
-      error: "Only POST requests are allowed."
+      error: "Method not allowed"
     });
   }
 
   try {
-    const apiKey = process.env.ANTHROPIC_API_KEY;
-    const model =
-      process.env.CLAUDE_MODEL || "claude-sonnet-4-6";
+    const apiKey = process.env.OPENAI_API_KEY;
 
     if (!apiKey) {
       return res.status(500).json({
-        error: "ANTHROPIC_API_KEY is missing.",
-        details: "Add the API key in Vercel Environment Variables."
+        error: "OPENAI_API_KEY is missing in Vercel environment variables."
       });
     }
 
-    const prompt = req.body?.prompt;
-    const languages = req.body?.languages;
+    const { prompt, languages } = req.body || {};
 
-    if (!prompt || typeof prompt !== "string") {
+    if (!prompt || !prompt.trim()) {
       return res.status(400).json({
-        error: "Please provide a project description."
+        error: "Please enter a project description."
       });
     }
 
-    if (!Array.isArray(languages) || languages.length === 0) {
-      return res.status(400).json({
-        error: "Please select at least one programming language."
-      });
-    }
-
-    const allowed = [
-      "HTML", "CSS", "JavaScript", "Python",
-      "Java", "C", "C++"
-    ];
-
-    const selected = languages.filter(
-      language => allowed.includes(language)
-    );
-
-    if (selected.length === 0) {
-      return res.status(400).json({
-        error: "No supported languages were selected."
-      });
-    }
+    const selectedLanguages = Array.isArray(languages)
+      ? languages
+      : ["HTML", "CSS", "JavaScript"];
 
     const response = await fetch(
-      "https://api.anthropic.com/v1/messages",
+      "https://api.openai.com/v1/chat/completions",
       {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-api-key": apiKey,
-          "anthropic-version": "2023-06-01"
+          "Authorization": `Bearer ${apiKey}`
         },
         body: JSON.stringify({
-          model: model,
-          max_tokens: 12000,
+          model: "gpt-4o-mini",
           messages: [
+            {
+              role: "system",
+              content:
+                "You are CodeGen AI, an expert programming assistant. Generate complete, working code for the requested languages. Return valid JSON only, with a codes object whose keys are language names and values are code strings. Do not use Markdown code fences."
+            },
             {
               role: "user",
               content:
-                "You are a professional programming code generator.\n\n" +
-                "Project description:\n" + prompt + "\n\n" +
-                "Generate complete, usable code for these languages only:\n" +
-                selected.join(", ") + "\n\n" +
-                "Return ONLY valid JSON. Do not use Markdown fences.\n" +
-                "Use exactly this structure:\n" +
-                JSON.stringify({
-                  codes: Object.fromEntries(
-                    selected.map(language => [language, ""])
-                  )
-                }) +
-                "\nPut the complete code as strings in the corresponding fields. " +
-                "Use empty strings only if a language is genuinely not applicable."
+                `Project description: ${prompt}\n\nGenerate code for: ${selectedLanguages.join(", ")}`
             }
-          ]
+          ],
+          response_format: {
+            type: "json_object"
+          }
         })
       }
     );
 
-    const result = await response.json();
+    const data = await response.json();
 
     if (!response.ok) {
-      console.error("Claude API error:", result);
-
-      return res.status(502).json({
-        error: "Claude API request failed.",
-        details:
-          result.error?.message ||
-          result.message ||
-          "Claude returned an unsuccessful response.",
-        api_status: response.status
+      return res.status(response.status).json({
+        error: "OpenAI API request failed.",
+        details: data.error?.message || "Unknown API error"
       });
     }
 
-    const answer = (result.content || [])
-      .filter(item => item.type === "text")
-      .map(item => item.text)
-      .join("\n")
-      .trim();
-
-    if (!answer) {
-      return res.status(502).json({
-        error: "Claude returned an empty response."
-      });
-    }
-
-    const cleaned = answer
-      .replace(/^```json\s*/i, "")
-      .replace(/^```\s*/i, "")
-      .replace(/\s*```$/i, "")
-      .trim();
-
-    const start = cleaned.indexOf("{");
-    const end = cleaned.lastIndexOf("}");
-
-    if (start === -1 || end === -1) {
-      throw new Error("Claude did not return valid JSON.");
-    }
-
-    const parsed = JSON.parse(
-      cleaned.substring(start, end + 1)
+    const result = JSON.parse(
+      data.choices[0].message.content
     );
 
-    if (!parsed.codes || typeof parsed.codes !== "object") {
-      throw new Error("The response does not contain a codes object.");
-    }
-
-    const codes = {};
-
-    for (const language of selected) {
-      const code = parsed.codes[language];
-
-      if (typeof code === "string" && code.trim()) {
-        codes[language] = code;
-      }
-    }
-
-    if (Object.keys(codes).length === 0) {
-      throw new Error("No usable code was returned.");
-    }
-
-    return res.status(200).json({ codes });
+    return res.status(200).json({
+      codes: result.codes || result
+    });
 
   } catch (error) {
-    console.error("CODEGEN ERROR:", error);
-
     return res.status(500).json({
       error: "Code generation failed.",
-      details: error.message || "Unknown server error."
+      details: error.message
     });
   }
 };
-          
