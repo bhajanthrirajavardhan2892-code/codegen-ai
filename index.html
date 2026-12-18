@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -6,180 +7,168 @@
 <title>CodeGen AI</title>
 
 <style>
-* {
-  box-sizing: border-box;
+*{box-sizing:border-box}
+
+body{
+  margin:0;
+  font-family:Arial,sans-serif;
+  background:#080b16;
+  color:white;
 }
 
-body {
-  margin: 0;
-  font-family: Arial, sans-serif;
-  background: #080b16;
-  color: white;
+header{
+  padding:25px 6%;
+  background:#11182c;
+  border-bottom:1px solid #343c55;
 }
 
-header {
-  padding: 25px 6%;
-  background: #11182c;
-  border-bottom: 1px solid #343c55;
+header h1{
+  margin:0;
+  color:#8ba7ff;
+  font-size:28px;
 }
 
-header h1 {
-  margin: 0;
-  color: #8ba7ff;
-  font-size: 28px;
+header p{color:#aabbd8}
+
+main{
+  max-width:1000px;
+  width:92%;
+  margin:35px auto;
 }
 
-header p {
-  color: #aabbd8;
+.panel{
+  background:#11182c;
+  border:1px solid #46516b;
+  border-radius:20px;
+  padding:25px;
+  margin-bottom:25px;
 }
 
-main {
-  max-width: 1000px;
-  width: 92%;
-  margin: 35px auto;
+h2{font-size:22px}
+
+textarea{
+  width:100%;
+  min-height:150px;
+  padding:16px;
+  border-radius:12px;
+  border:1px solid #64718e;
+  background:#080d1c;
+  color:white;
+  font-size:16px;
+  resize:vertical;
 }
 
-.panel {
-  background: #11182c;
-  border: 1px solid #46516b;
-  border-radius: 20px;
-  padding: 25px;
-  margin-bottom: 25px;
+.languages{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(140px,1fr));
+  gap:12px;
 }
 
-h2 {
-  font-size: 22px;
+.languages label{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  padding:14px;
+  background:#1b2943;
+  border:1px solid #53617d;
+  border-radius:10px;
+  cursor:pointer;
 }
 
-textarea {
-  width: 100%;
-  min-height: 150px;
-  padding: 16px;
-  border-radius: 12px;
-  border: 1px solid #64718e;
-  background: #080d1c;
-  color: white;
-  font-size: 16px;
-  resize: vertical;
+.languages input{
+  width:18px;
+  height:18px;
 }
 
-.languages {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 12px;
+button{
+  border:0;
+  border-radius:10px;
+  padding:12px 18px;
+  font-size:15px;
+  font-weight:bold;
+  cursor:pointer;
+  color:white;
 }
 
-.languages label {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 14px;
-  background: #1b2943;
-  border: 1px solid #53617d;
-  border-radius: 10px;
-  cursor: pointer;
+.generate{
+  width:100%;
+  margin-top:25px;
+  padding:16px;
+  background:linear-gradient(100deg,#287cf5,#8b4eea);
+  font-size:20px;
 }
 
-.languages input {
-  width: 18px;
-  height: 18px;
+button:disabled{
+  opacity:.5;
+  cursor:wait;
 }
 
-button {
-  border: 0;
-  border-radius: 10px;
-  padding: 12px 18px;
-  font-size: 15px;
-  font-weight: bold;
-  cursor: pointer;
-  color: white;
+#status{
+  margin-top:20px;
+  color:#a9c5ff;
+  line-height:1.6;
+  overflow-wrap:anywhere;
 }
 
-.generate {
-  width: 100%;
-  margin-top: 25px;
-  padding: 16px;
-  background: linear-gradient(100deg, #287cf5, #8b4eea);
-  font-size: 20px;
+.code-card{
+  margin:20px 0;
+  background:#080d1c;
+  border:1px solid #46516b;
+  border-radius:12px;
+  overflow:hidden;
 }
 
-button:disabled {
-  opacity: 0.5;
-  cursor: wait;
+.code-header{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:10px;
+  padding:13px;
+  background:#1b2943;
 }
 
-#status {
-  margin-top: 20px;
-  color: #a9c5ff;
-  line-height: 1.6;
-  overflow-wrap: anywhere;
+.code-header button{
+  background:#3454a5;
+  margin:3px;
 }
 
-.code-card {
-  margin: 20px 0;
-  background: #080d1c;
-  border: 1px solid #46516b;
-  border-radius: 12px;
-  overflow: hidden;
+pre{
+  margin:0;
+  padding:18px;
+  overflow:auto;
+  white-space:pre;
+  max-height:500px;
+  color:#d8e6ff;
+  font-size:13px;
+  line-height:1.6;
 }
 
-.code-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding: 13px;
-  background: #1b2943;
+.actions{
+  display:flex;
+  gap:12px;
+  flex-wrap:wrap;
+  margin-top:20px;
 }
 
-.code-header button {
-  background: #3454a5;
-  margin: 3px;
+.actions button{
+  background:#344e9b;
+  flex:1;
 }
 
-pre {
-  margin: 0;
-  padding: 18px;
-  overflow: auto;
-  white-space: pre;
-  max-height: 500px;
-  color: #d8e6ff;
-  font-size: 13px;
-  line-height: 1.6;
+.empty{
+  color:#f5a9b0;
+  line-height:1.6;
 }
 
-.actions {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-top: 20px;
+footer{
+  text-align:center;
+  padding:30px;
+  color:#8b9ab8;
 }
 
-.actions button {
-  background: #344e9b;
-  flex: 1;
-}
-
-.empty {
-  color: #f5a9b0;
-  line-height: 1.6;
-}
-
-footer {
-  text-align: center;
-  padding: 30px;
-  color: #8b9ab8;
-}
-
-@media(max-width: 600px) {
-  .panel {
-    padding: 17px;
-  }
-
-  .code-header {
-    align-items: flex-start;
-  }
+@media(max-width:600px){
+  .panel{padding:17px}
 }
 </style>
 </head>
@@ -205,7 +194,6 @@ footer {
   <h2>Select Programming Languages</h2>
 
   <div class="languages" id="languages">
-
     <label><input type="checkbox" value="HTML"> HTML</label>
     <label><input type="checkbox" value="CSS"> CSS</label>
     <label><input type="checkbox" value="JavaScript"> JavaScript</label>
@@ -213,14 +201,14 @@ footer {
     <label><input type="checkbox" value="Java"> Java</label>
     <label><input type="checkbox" value="C"> C</label>
     <label><input type="checkbox" value="C++"> C++</label>
-
   </div>
 
-  <button class="generate" id="generateBtn" onclick="generateCode()">
+  <button class="generate" id="generateBtn"
+    onclick="generateCode()">
     ⚡ Generate Code
   </button>
 
-  <div id="status"></div>
+  <div id="status" aria-live="polite"></div>
 
 </section>
 
@@ -246,12 +234,12 @@ footer {
 </footer>
 
 <script>
-
 let generatedCodes = {};
 
-async function generateCode() {
+async function generateCode(){
 
-  const prompt = document.getElementById("prompt").value.trim();
+  const prompt =
+    document.getElementById("prompt").value.trim();
 
   const languages = Array.from(
     document.querySelectorAll("#languages input:checked")
@@ -261,35 +249,32 @@ async function generateCode() {
   const results = document.getElementById("results");
   const button = document.getElementById("generateBtn");
 
-  if (!prompt) {
+  if(!prompt){
     alert("Please describe your project.");
     return;
   }
 
-  if (languages.length === 0) {
+  if(languages.length === 0){
     alert("Please select at least one programming language.");
     return;
   }
 
   button.disabled = true;
   button.textContent = "Generating...";
-  status.textContent = "Connecting to AI. Please wait...";
+  status.textContent = "Connecting to Claude AI. Please wait...";
   results.innerHTML = "";
   generatedCodes = {};
 
-  try {
+  try{
 
-    const response = await fetch("/api/generate", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
+    const response = await fetch("/api/generate",{
+      method:"POST",
+      headers:{
+        "Content-Type":"application/json"
       },
-      body: JSON.stringify({
-        prompt:
-          prompt +
-          "\nGenerate code only for these selected languages: " +
-          languages.join(", ") +
-          ". Return valid JSON with a codes object containing these language names as keys."
+      body:JSON.stringify({
+        prompt:prompt,
+        languages:languages
       })
     });
 
@@ -297,37 +282,38 @@ async function generateCode() {
 
     let data;
 
-    try {
+    try{
       data = JSON.parse(raw);
-    } catch (error) {
+    }catch(error){
       throw new Error(
-        "Vercel returned a non-JSON response. Check the /api/generate deployment. Response: " +
-        raw.substring(0, 200)
+        "Server returned an invalid response: " +
+        raw.substring(0,250)
       );
     }
 
-    if (!response.ok) {
+    if(!response.ok){
       throw new Error(
-        data.error || data.details || "Backend request failed."
+        (data.error || "Backend request failed.") +
+        (data.details ? " Details: " + data.details : "") +
+        (data.api_status ? " API status: " + data.api_status : "")
       );
     }
 
-    if (!data.codes || typeof data.codes !== "object") {
-      throw new Error("The AI did not return programming codes.");
+    if(!data.codes || typeof data.codes !== "object"){
+      throw new Error("No programming codes were returned.");
     }
 
-    for (const language of languages) {
-      const code = data.codes[language];
-
-      if (typeof code === "string" && code.trim()) {
-        generatedCodes[language] = code;
+    for(const language of languages){
+      if(
+        typeof data.codes[language] === "string" &&
+        data.codes[language].trim()
+      ){
+        generatedCodes[language] = data.codes[language];
       }
     }
 
-    if (Object.keys(generatedCodes).length === 0) {
-      throw new Error(
-        "No code was returned for the selected languages. Please try again."
-      );
+    if(Object.keys(generatedCodes).length === 0){
+      throw new Error("No code was generated. Please try again.");
     }
 
     displayCodes();
@@ -335,14 +321,14 @@ async function generateCode() {
     status.textContent =
       "✓ Code generation completed successfully!";
 
-  } catch (error) {
+  }catch(error){
 
     status.textContent = "Error: " + error.message;
 
     results.innerHTML =
-      '<p class="empty">Code generation failed. Please check the error above.</p>';
+      '<p class="empty">Code generation failed. See the error above.</p>';
 
-  } finally {
+  }finally{
 
     button.disabled = false;
     button.textContent = "⚡ Generate Code";
@@ -350,13 +336,12 @@ async function generateCode() {
   }
 }
 
-function displayCodes() {
+function displayCodes(){
 
   const results = document.getElementById("results");
-
   results.innerHTML = "";
 
-  for (const [language, code] of Object.entries(generatedCodes)) {
+  for(const [language,code] of Object.entries(generatedCodes)){
 
     const card = document.createElement("div");
     card.className = "code-card";
@@ -375,10 +360,10 @@ function displayCodes() {
 
     const downloadButton = document.createElement("button");
     downloadButton.textContent = "Download";
-    downloadButton.onclick = () => downloadCode(language, code);
+    downloadButton.onclick = () => downloadCode(language,code);
 
-    buttons.append(copyButton, downloadButton);
-    header.append(title, buttons);
+    buttons.append(copyButton,downloadButton);
+    header.append(title,buttons);
 
     const pre = document.createElement("pre");
     const codeElement = document.createElement("code");
@@ -386,81 +371,80 @@ function displayCodes() {
     codeElement.textContent = code;
 
     pre.appendChild(codeElement);
-    card.append(header, pre);
+    card.append(header,pre);
 
     results.appendChild(card);
   }
 }
 
-async function copyCode(code) {
+async function copyCode(code){
 
-  try {
+  try{
     await navigator.clipboard.writeText(code);
     alert("Code copied successfully!");
-  } catch (error) {
+  }catch(error){
     alert("Copy failed. Please copy the code manually.");
   }
 }
 
-async function copyAll() {
+async function copyAll(){
 
-  if (Object.keys(generatedCodes).length === 0) {
+  if(Object.keys(generatedCodes).length === 0){
     alert("Generate code first.");
     return;
   }
 
   const all = Object.entries(generatedCodes)
-    .map(([language, code]) =>
-      "===== " + language + " =====\n" + code
+    .map(([language,code]) =>
+      "===== "+language+" =====\n"+code
     )
     .join("\n\n");
 
   await copyCode(all);
 }
 
-function downloadCode(language, code) {
+function downloadCode(language,code){
 
   const extensions = {
-    HTML: "html",
-    CSS: "css",
-    JavaScript: "js",
-    Python: "py",
-    Java: "java",
-    C: "c",
-    "C++": "cpp"
+    HTML:"html",
+    CSS:"css",
+    JavaScript:"js",
+    Python:"py",
+    Java:"java",
+    C:"c",
+    "C++":"cpp"
   };
 
   const extension = extensions[language] || "txt";
 
-  const blob = new Blob([code], {
-    type: "text/plain;charset=utf-8"
+  const blob = new Blob([code],{
+    type:"text/plain;charset=utf-8"
   });
 
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
 
   link.href = url;
-  link.download = "CodeGen-" + language + "." + extension;
+  link.download = "CodeGen-"+language+"."+extension;
 
   document.body.appendChild(link);
   link.click();
   link.remove();
 
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url),1000);
 }
 
-function downloadAll() {
+function downloadAll(){
 
-  if (Object.keys(generatedCodes).length === 0) {
+  if(Object.keys(generatedCodes).length === 0){
     alert("Generate code first.");
     return;
   }
 
-  for (const [language, code] of Object.entries(generatedCodes)) {
-    downloadCode(language, code);
+  for(const [language,code] of Object.entries(generatedCodes)){
+    downloadCode(language,code);
   }
 }
-
 </script>
 
 </body>
