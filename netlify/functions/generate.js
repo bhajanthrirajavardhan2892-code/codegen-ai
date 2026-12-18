@@ -1,88 +1,79 @@
 
-exports.handler = async function (event) {
-  const headers = {
-    "Content-Type": "application/json",
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Headers": "Content-Type",
-    "Access-Control-Allow-Methods": "POST, OPTIONS"
-  };
-
-  const reply = (status, data) => ({
-    statusCode: status,
-    headers,
-    body: JSON.stringify(data)
-  });
-
-  if (event.httpMethod === "OPTIONS") {
-    return reply(200, {});
-  }
-
+exports.handler = async (event) => {
+  // Allow only POST requests
   if (event.httpMethod !== "POST") {
-    return reply(405, {
-      error: "Only POST requests are allowed."
-    });
+    return {
+      statusCode: 405,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        error: "Only POST requests are allowed."
+      })
+    };
   }
 
   try {
-    const key = process.env.GEMINI_API_KEY;
+    const apiKey = process.env.GEMINI_API_KEY;
 
-    if (!key) {
-      return reply(500, {
-        error: "GEMINI_API_KEY is missing in Netlify."
-      });
+    if (!apiKey) {
+      throw new Error("GEMINI_API_KEY is missing in Netlify.");
     }
 
-    const { prompt, languages } =
-      JSON.parse(event.body || "{}");
+    const body = JSON.parse(event.body || "{}");
 
-    if (
-      typeof prompt !== "string" ||
-      !prompt.trim() ||
-      !Array.isArray(languages) ||
-      languages.length === 0
-    ) {
-      return reply(400, {
-        error: "Invalid prompt or language selection."
-      });
+    const prompt =
+      body.prompt ||
+      body.description ||
+      body.project ||
+      body.message;
+
+    if (!prompt) {
+      return {
+        statusCode: 400,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          error: "Please enter a project description."
+        })
+      };
     }
 
-    const allowed = [
-      "HTML", "CSS", "JavaScript", "Python",
-      "Java", "C", "C++", "PHP", "SQL",
-      "TypeScript", "C#", "Go", "Ruby",
-      "Kotlin", "Swift", "Dart", "Rust"
-    ];
+    const instruction = `
+You are CodeGen AI, an expert programming assistant.
 
-    if (!languages.every(x => allowed.includes(x))) {
-      return reply(400, {
-        error: "Invalid language selected."
-      });
-    }
+Generate working code for this project:
 
-    const apiResponse = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
+${prompt}
+
+Return ONLY valid JSON in this exact format:
+{
+  "codes": {
+    "HTML": "HTML code here",
+    "CSS": "CSS code here",
+    "JavaScript": "JavaScript code here",
+    "Python": "Python code here",
+    "Java": "Java code here",
+    "C": "C code here",
+    "C++": "C++ code here"
+  }
+}
+
+Use empty strings for languages that are not needed.
+Do not use Markdown code fences.
+`;
+
+    const response = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent",
       {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-goog-api-key": key
+          "x-goog-api-key": apiKey
         },
         body: JSON.stringify({
-          contents: [{
-            parts: [{
-              text: `
-Generate complete code for this project:
-${prompt}
-
-Languages: ${languages.join(", ")}
-
-Return JSON only:
-{"codes":{"HTML":"complete code"}}
-
-Include every requested language as a separate key.
-`
-            }]
-          }],
+          contents: [
+            {
+              parts: [{ text: instruction }]
+            }
+          ],
           generationConfig: {
             responseMimeType: "application/json",
             temperature: 0.2,
@@ -92,74 +83,54 @@ Include every requested language as a separate key.
       }
     );
 
-    const raw = await apiResponse.text();
+    const result = await response.json();
 
-    let data;
-
-    try {
-      data = JSON.parse(raw);
-    } catch {
-      return reply(502, {
-        error: "Gemini returned non-JSON data.",
-        details: raw.slice(0, 1500)
-      });
+    if (!response.ok) {
+      return {
+        statusCode: response.status,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          error: "Gemini API request failed.",
+          details: result.error?.message || result
+        })
+      };
     }
 
-    if (!apiResponse.ok) {
-      return reply(apiResponse.status, {
-        error: data.error?.message || "Gemini API error",
-        status: apiResponse.status
-      });
+    const generatedText =
+      result.candidates?.[0]?.content?.parts
+        ?.map(part => part.text || "")
+        .join("");
+
+    if (!generatedText) {
+      throw new Error("Gemini returned an empty response.");
     }
 
-    const output = data.candidates?.[0]?.content?.parts
-      ?.map(p => p.text || "")
-      .join("");
-
-    if (!output) {
-      return reply(502, {
-        error: "Gemini returned an empty response.",
-        finishReason: data.candidates?.[0]?.finishReason
-      });
-    }
-
-    let parsed;
-
-    try {
-      parsed = JSON.parse(output);
-    } catch {
-      return reply(502, {
-        error: "Gemini generated invalid JSON.",
-        details: output.slice(0, 1500)
-      });
-    }
+    const parsed = JSON.parse(generatedText);
 
     if (!parsed.codes || typeof parsed.codes !== "object") {
-      return reply(502, {
-        error: "The generated response has no codes object."
-      });
+      throw new Error("Generated response has an invalid code format.");
     }
 
-    const codes = {};
-
-    for (const lang of languages) {
-      if (typeof parsed.codes[lang] === "string") {
-        codes[lang] = parsed.codes[lang];
-      }
-    }
-
-    if (Object.keys(codes).length === 0) {
-      return reply(502, {
-        error: "No requested language code was generated."
-      });
-    }
-
-    return reply(200, { codes });
+    return {
+      statusCode: 200,
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        codes: parsed.codes
+      })
+    };
 
   } catch (error) {
-    return reply(500, {
-      error: error.message || "Unexpected backend error."
-    });
+    return {
+      statusCode: 500,
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        error: "Code generation failed.",
+        details: error.message
+      })
+    };
   }
 };
-      
