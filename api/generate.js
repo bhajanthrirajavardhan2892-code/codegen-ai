@@ -11,7 +11,8 @@ module.exports = async (req, res) => {
 
     if (!apiKey) {
       return res.status(500).json({
-        error: "GEMINI_API_KEY is missing in Vercel."
+        error: "Gemini API key missing",
+        details: "Add GEMINI_API_KEY in Vercel Environment Variables and redeploy."
       });
     }
 
@@ -28,7 +29,7 @@ module.exports = async (req, res) => {
         ? languages
         : ["HTML", "CSS", "JavaScript"];
 
-    const response = await fetch(
+    const apiResponse = await fetch(
       "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
       {
         method: "POST",
@@ -40,18 +41,21 @@ module.exports = async (req, res) => {
           systemInstruction: {
             parts: [{
               text:
-                'Generate complete working programming code. ' +
-                'Return JSON only in this format: ' +
+                "You are CodeGen AI, an expert programmer. " +
+                "Generate complete and functional programming code. " +
+                "Return valid JSON only using this format: " +
                 '{"codes":{"HTML":"code","CSS":"code"}}. ' +
-                'Use the requested language names exactly.'
+                "Use the exact language names requested. " +
+                "Do not include Markdown code fences."
             }]
           },
           contents: [{
             role: "user",
             parts: [{
               text:
-                "Project: " + prompt +
-                "\nLanguages: " + selectedLanguages.join(", ")
+                "Project description:\n" + prompt +
+                "\n\nGenerate code for these languages: " +
+                selectedLanguages.join(", ")
             }]
           }],
           generationConfig: {
@@ -63,12 +67,12 @@ module.exports = async (req, res) => {
       }
     );
 
-    const data = await response.json();
+    const data = await apiResponse.json();
 
-    if (!response.ok) {
-      return res.status(response.status).json({
-        error: "Gemini API request failed.",
-        details: data.error?.message || "Unknown API error"
+    if (!apiResponse.ok) {
+      return res.status(apiResponse.status).json({
+        error: "Gemini API request failed",
+        details: data.error?.message || "Google API returned an error."
       });
     }
 
@@ -79,14 +83,34 @@ module.exports = async (req, res) => {
 
     if (!generatedText) {
       return res.status(502).json({
-        error: "Gemini returned an empty response."
+        error: "Gemini returned an empty response.",
+        details: data.promptFeedback?.blockReason ||
+          "No generated code was returned."
       });
     }
 
-    const result = JSON.parse(generatedText);
+    let result;
+
+    try {
+      result = JSON.parse(generatedText);
+    } catch {
+      return res.status(502).json({
+        error: "Invalid JSON returned by Gemini.",
+        details: "Please try generating the code again."
+      });
+    }
+
+    const codes = result.codes || result;
+
+    if (!codes || typeof codes !== "object" ||
+        Array.isArray(codes) || Object.keys(codes).length === 0) {
+      return res.status(502).json({
+        error: "No programming code was returned."
+      });
+    }
 
     return res.status(200).json({
-      codes: result.codes || result
+      codes
     });
 
   } catch (error) {
