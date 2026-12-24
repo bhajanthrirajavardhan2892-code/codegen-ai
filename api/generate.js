@@ -29,7 +29,7 @@ module.exports = async (req, res) => {
         ? languages
         : ["HTML", "CSS", "JavaScript"];
 
-    // Gemini request function
+    // Gemini API request function
     const requestGemini = async (model) => {
       const response = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
@@ -45,9 +45,11 @@ module.exports = async (req, res) => {
                 text:
                   "You are CodeGen AI, an expert programmer. " +
                   "Generate complete and functional programming code. " +
-                  "Return valid JSON only using this format: " +
-                  '{"codes":{"HTML":"code","CSS":"code"}}. ' +
+                  "Return ONLY valid JSON using this format: " +
+                  '{"codes":{"Python":"complete code"}}. ' +
                   "Use the exact language names requested. " +
+                  "Every code value must be a string. " +
+                  "Escape newlines and quotation marks correctly. " +
                   "Do not include Markdown code fences."
               }]
             },
@@ -56,13 +58,13 @@ module.exports = async (req, res) => {
               parts: [{
                 text:
                   "Project description:\n" + prompt +
-                  "\n\nGenerate code for these languages: " +
+                  "\n\nGenerate complete code for these languages: " +
                   selectedLanguages.join(", ")
               }]
             }],
             generationConfig: {
               responseMimeType: "application/json",
-              temperature: 0.3,
+              temperature: 0.2,
               maxOutputTokens: 8192
             }
           })
@@ -77,10 +79,10 @@ module.exports = async (req, res) => {
       };
     };
 
-    // Try primary model first
+    // Try primary Gemini model
     let result = await requestGemini("gemini-3.8-flash");
 
-    // Automatically try fallback for temporary server errors
+    // Try fallback model for temporary errors
     if (
       !result.response.ok &&
       [429, 500, 503].includes(result.response.status)
@@ -101,36 +103,62 @@ module.exports = async (req, res) => {
       });
     }
 
-    // Extract generated code
+    // Extract generated text
+    const candidate = data.candidates?.[0];
+
     const generatedText =
-      data.candidates?.[0]?.content?.parts
+      candidate?.content?.parts
         ?.map(part => part.text || "")
-        .join("");
+        .join("")
+        .trim();
 
     if (!generatedText) {
       return res.status(502).json({
         error: "Gemini returned an empty response.",
         details:
+          candidate?.finishReason ||
           data.promptFeedback?.blockReason ||
           "No generated code was returned."
       });
     }
 
-    // Convert JSON response
+    // Parse JSON safely
     let parsedResult;
 
     try {
-      parsedResult = JSON.parse(generatedText);
+      let cleanedText = generatedText
+        .replace(/```json/gi, "")
+        .replace(/```/g, "")
+        .trim();
+
+      const firstBrace = cleanedText.indexOf("{");
+      const lastBrace = cleanedText.lastIndexOf("}");
+
+      if (firstBrace === -1 || lastBrace === -1) {
+        throw new Error("No JSON object found in response.");
+      }
+
+      cleanedText = cleanedText.substring(
+        firstBrace,
+        lastBrace + 1
+      );
+
+      parsedResult = JSON.parse(cleanedText);
+
     } catch (error) {
       return res.status(502).json({
         error: "Invalid JSON returned by Gemini.",
-        details: "Please try generating the code again."
+        details:
+          candidate?.finishReason === "MAX_TOKENS"
+            ? "The response was incomplete. Try a shorter project description."
+            : error.message
       });
     }
 
+    // Extract generated codes
     const codes = parsedResult.codes || parsedResult;
 
-    // Validate generated code
+    // Validate response
     if (
       !codes ||
       typeof codes !== "object" ||
@@ -140,6 +168,19 @@ module.exports = async (req, res) => {
       return res.status(502).json({
         error: "No programming code was returned."
       });
+    }
+
+    // Validate every language's code
+    for (const language of Object.keys(codes)) {
+      if (
+        typeof codes[language] !== "string" ||
+        !codes[language].trim()
+      ) {
+        return res.status(502).json({
+          error: "Invalid code format.",
+          details: "Gemini did not return valid code for " + language
+        });
+      }
     }
 
     // Send successful response
