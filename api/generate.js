@@ -7,15 +7,55 @@ module.exports = async (req, res) => {
   }
 
   try {
+    // Environment variables
     const apiKey = process.env.GEMINI_API_KEY;
+    const supabaseUrl = process.env.SUPABASE_URL;
+    const supabaseKey = process.env.SUPABASE_ANON_KEY;
 
-    if (!apiKey) {
+    if (!apiKey || !supabaseUrl || !supabaseKey) {
       return res.status(500).json({
-        error: "Gemini API key missing",
-        details: "Add GEMINI_API_KEY in Vercel Environment Variables and redeploy."
+        error: "Server configuration missing.",
+        details: "Check Vercel environment variables."
       });
     }
 
+    // Verify Supabase login token
+    const authHeader = req.headers.authorization || "";
+
+    if (!authHeader.startsWith("Bearer ")) {
+      return res.status(401).json({
+        error: "Please log in to use CodeGen AI."
+      });
+    }
+
+    const accessToken = authHeader.substring(7).trim();
+
+    const authResponse = await fetch(
+      `${supabaseUrl.replace(/\/$/, "")}/auth/v1/user`,
+      {
+        method: "GET",
+        headers: {
+          "apikey": supabaseKey,
+          "Authorization": `Bearer ${accessToken}`
+        }
+      }
+    );
+
+    if (!authResponse.ok) {
+      return res.status(401).json({
+        error: "Login session expired. Please log in again."
+      });
+    }
+
+    const user = await authResponse.json();
+
+    if (!user || !user.id) {
+      return res.status(401).json({
+        error: "Authentication failed."
+      });
+    }
+
+    // Read user request
     const { prompt, languages } = req.body || {};
 
     if (typeof prompt !== "string" || !prompt.trim()) {
@@ -24,12 +64,38 @@ module.exports = async (req, res) => {
       });
     }
 
-    const selectedLanguages =
-      Array.isArray(languages) && languages.length
-        ? languages
-        : ["HTML", "CSS", "JavaScript"];
+    if (prompt.length > 12000) {
+      return res.status(400).json({
+        error: "Project description is too long."
+      });
+    }
 
-    // Gemini API request function
+    const allowedLanguages = [
+      "HTML",
+      "CSS",
+      "JavaScript",
+      "Python",
+      "Java",
+      "C",
+      "C++"
+    ];
+
+    const selectedLanguages =
+      Array.isArray(languages)
+        ? [...new Set(
+            languages.filter(language =>
+              allowedLanguages.includes(language)
+            )
+          )]
+        : [];
+
+    if (selectedLanguages.length === 0) {
+      return res.status(400).json({
+        error: "Please select a valid programming language."
+      });
+    }
+
+    // Gemini request
     const requestGemini = async (model) => {
       const response = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
@@ -71,18 +137,21 @@ module.exports = async (req, res) => {
         }
       );
 
-      const data = await response.json();
+      let data;
 
-      return {
-        response,
-        data
-      };
+      try {
+        data = await response.json();
+      } catch {
+        data = {};
+      }
+
+      return { response, data };
     };
 
-    // Try primary Gemini model
+    // Primary Gemini model
     let result = await requestGemini("gemini-3.8-flash");
 
-    // Try fallback model for temporary errors
+    // Fallback model for temporary errors
     if (
       !result.response.ok &&
       [429, 500, 503].includes(result.response.status)
@@ -93,10 +162,11 @@ module.exports = async (req, res) => {
     const apiResponse = result.response;
     const data = result.data;
 
-    // Handle API errors
     if (!apiResponse.ok) {
-      return res.status(apiResponse.status).json({
-        error: "Gemini API request failed",
+      console.error("Gemini API error:", data.error?.message);
+
+      return res.status(502).json({
+        error: "Gemini API request failed.",
         details:
           data.error?.message ||
           "Google API returned an error."
@@ -122,7 +192,7 @@ module.exports = async (req, res) => {
       });
     }
 
-    // Parse JSON safely
+    // Parse JSON
     let parsedResult;
 
     try {
@@ -135,7 +205,7 @@ module.exports = async (req, res) => {
       const lastBrace = cleanedText.lastIndexOf("}");
 
       if (firstBrace === -1 || lastBrace === -1) {
-        throw new Error("No JSON object found in response.");
+        throw new Error("No JSON object found.");
       }
 
       cleanedText = cleanedText.substring(
@@ -150,48 +220,51 @@ module.exports = async (req, res) => {
         error: "Invalid JSON returned by Gemini.",
         details:
           candidate?.finishReason === "MAX_TOKENS"
-            ? "The response was incomplete. Try a shorter project description."
+            ? "Response incomplete. Try a shorter project description."
             : error.message
       });
     }
 
-    // Extract generated codes
+    // Extract codes
     const codes = parsedResult.codes || parsedResult;
 
-    // Validate response
     if (
       !codes ||
       typeof codes !== "object" ||
-      Array.isArray(codes) ||
-      Object.keys(codes).length === 0
+      Array.isArray(codes)
     ) {
       return res.status(502).json({
         error: "No programming code was returned."
       });
     }
 
-    // Validate every language's code
-    for (const language of Object.keys(codes)) {
-      if (
-        typeof codes[language] !== "string" ||
-        !codes[language].trim()
-      ) {
-        return res.status(502).json({
-          error: "Invalid code format.",
-          details: "Gemini did not return valid code for " + language
-        });
+    // Only return requested languages
+    const filteredCodes = {};
+
+    for (const language of selectedLanguages) {
+      const code = codes[language];
+
+      if (typeof code === "string" && code.trim()) {
+        filteredCodes[language] = code;
       }
     }
 
-    // Send successful response
+    if (Object.keys(filteredCodes).length === 0) {
+      return res.status(502).json({
+        error: "No valid programming code was returned."
+      });
+    }
+
     return res.status(200).json({
-      codes
+      codes: filteredCodes
     });
 
   } catch (error) {
+    console.error("CodeGen API error:", error);
+
     return res.status(500).json({
       error: "Code generation failed.",
-      details: error.message
+      details: "An unexpected server error occurred."
     });
   }
 };
