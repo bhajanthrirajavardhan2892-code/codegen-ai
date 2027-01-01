@@ -2,30 +2,47 @@
 module.exports = async (req, res) => {
   if (req.method !== "POST") {
     return res.status(405).json({
+      success: false,
       error: "Method not allowed"
     });
   }
 
-  try {
-    const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = process.env.GEMINI_API_KEY;
 
-    if (!apiKey) {
-      return res.status(500).json({
-        error: "Gemini API key missing",
-        details: "Add GEMINI_API_KEY in Vercel Environment Variables."
-      });
+  if (!apiKey) {
+    return res.status(500).json({
+      success: false,
+      error: "Gemini API key is missing. Check Vercel Environment Variables."
+    });
+  }
+
+  try {
+    let body = req.body || {};
+
+    if (typeof body === "string") {
+      try {
+        body = JSON.parse(body);
+      } catch {
+        return res.status(400).json({
+          success: false,
+          error: "Invalid request JSON."
+        });
+      }
     }
 
-    const { prompt, languages } = req.body || {};
+    const prompt = body.prompt;
+    const languages = body.languages;
 
     if (typeof prompt !== "string" || !prompt.trim()) {
       return res.status(400).json({
+        success: false,
         error: "Please enter a project description."
       });
     }
 
     if (prompt.length > 12000) {
       return res.status(400).json({
+        success: false,
         error: "Project description is too long."
       });
     }
@@ -40,50 +57,60 @@ module.exports = async (req, res) => {
       "C++"
     ];
 
-    const selectedLanguages =
-      Array.isArray(languages)
-        ? [...new Set(
-            languages.filter(language =>
-              allowedLanguages.includes(language)
-            )
-          )]
-        : [];
+    const selectedLanguages = Array.isArray(languages)
+      ? [...new Set(
+          languages.filter(language =>
+            allowedLanguages.includes(language)
+          )
+        )]
+      : [];
 
-    if (selectedLanguages.length === 0) {
+    if (!selectedLanguages.length) {
       return res.status(400).json({
-        error: "Please select at least one programming language."
+        success: false,
+        error: "Select at least one programming language."
       });
     }
 
-    const requestGemini = async (model) => {
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+    const controller = new AbortController();
+
+    const timeout = setTimeout(() => {
+      controller.abort();
+    }, 50000);
+
+    let response;
+
+    try {
+      response = await fetch(
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
         {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
             "x-goog-api-key": apiKey
           },
+          signal: controller.signal,
           body: JSON.stringify({
             systemInstruction: {
               parts: [{
                 text:
-                  "You are CodeGen AI, an expert programmer. " +
-                  "Generate complete and functional programming code. " +
-                  "Return ONLY valid JSON using this format: " +
-                  '{"codes":{"Python":"complete code"}}. ' +
-                  "Use the exact language names requested. " +
+                  "You are CodeGen AI, an expert software developer. " +
+                  "Generate complete, functional and well-structured code. " +
+                  "Return only valid JSON in this exact format: " +
+                  '{"codes":{"HTML":"code","CSS":"code"}}. ' +
+                  "Use only the exact requested language names. " +
                   "Every code value must be a string. " +
-                  "Escape newlines and quotation marks correctly. " +
-                  "Do not include Markdown code fences."
+                  "Do not include Markdown fences or explanations. " +
+                  "Include all necessary code."
               }]
             },
             contents: [{
               role: "user",
               parts: [{
                 text:
-                  "Project description:\n" + prompt +
-                  "\n\nGenerate complete code for these languages: " +
+                  "Project description:\n" +
+                  prompt.trim() +
+                  "\n\nGenerate code for: " +
                   selectedLanguages.join(", ")
               }]
             }],
@@ -95,131 +122,87 @@ module.exports = async (req, res) => {
           })
         }
       );
-
-      let data = {};
-
-      try {
-        data = await response.json();
-      } catch {
-        data = {};
-      }
-
-      return { response, data };
-    };
-
-    // Primary Gemini model
-    let result = await requestGemini("gemini-3.8-flash");
-
-    // Fallback for temporary errors
-    if (
-      !result.response.ok &&
-      [429, 500, 503].includes(result.response.status)
-    ) {
-      result = await requestGemini("gemini-3.5-flash-lite");
+    } finally {
+      clearTimeout(timeout);
     }
 
-    const apiResponse = result.response;
-    const data = result.data;
+    const data = await response.json().catch(() => ({}));
 
-    if (!apiResponse.ok) {
-      console.error("Gemini error:", data.error?.message);
+    if (!response.ok) {
+      console.error("Gemini API error:", response.status, data);
 
       return res.status(502).json({
-        error: "Gemini API request failed.",
-        details:
-          data.error?.message ||
-          "Google API returned an error."
+        success: false,
+        error: data.error?.message || "Gemini API request failed.",
+        status: response.status
       });
     }
 
     const candidate = data.candidates?.[0];
 
-    const generatedText =
-      candidate?.content?.parts
-        ?.map(part => part.text || "")
-        .join("")
-        .trim();
+    const generatedText = candidate?.content?.parts
+      ?.map(part => part.text || "")
+      .join("")
+      .trim();
 
     if (!generatedText) {
       return res.status(502).json({
-        error: "Gemini returned an empty response.",
-        details:
-          candidate?.finishReason ||
-          data.promptFeedback?.blockReason ||
-          "No generated code was returned."
+        success: false,
+        error:
+          candidate?.finishReason === "MAX_TOKENS"
+            ? "Output was too long. Try a smaller project."
+            : "Gemini returned an empty response."
       });
     }
 
-    let parsedResult;
+    let result;
 
     try {
-      let cleanedText = generatedText
-        .replace(/```json/gi, "")
-        .replace(/```/g, "")
-        .trim();
-
-      const firstBrace = cleanedText.indexOf("{");
-      const lastBrace = cleanedText.lastIndexOf("}");
-
-      if (firstBrace === -1 || lastBrace === -1) {
-        throw new Error("No JSON object found.");
-      }
-
-      cleanedText = cleanedText.substring(
-        firstBrace,
-        lastBrace + 1
-      );
-
-      parsedResult = JSON.parse(cleanedText);
-
-    } catch (error) {
+      result = JSON.parse(generatedText);
+    } catch {
       return res.status(502).json({
-        error: "Invalid JSON returned by Gemini.",
-        details:
-          candidate?.finishReason === "MAX_TOKENS"
-            ? "Response incomplete. Try a shorter project description."
-            : error.message
+        success: false,
+        error: "Gemini returned invalid JSON. Please try again."
       });
     }
 
-    const codes = parsedResult.codes || parsedResult;
-
-    if (
-      !codes ||
-      typeof codes !== "object" ||
-      Array.isArray(codes)
-    ) {
-      return res.status(502).json({
-        error: "No programming code was returned."
-      });
-    }
-
-    const filteredCodes = {};
+    const generatedCodes = result.codes || result;
+    const codes = {};
 
     for (const language of selectedLanguages) {
-      const code = codes[language];
+      const value = generatedCodes[language];
 
-      if (typeof code === "string" && code.trim()) {
-        filteredCodes[language] = code;
+      if (typeof value === "string" && value.trim()) {
+        codes[language] = value;
       }
     }
 
-    if (Object.keys(filteredCodes).length === 0) {
+    if (!Object.keys(codes).length) {
       return res.status(502).json({
-        error: "No valid programming code was returned."
+        success: false,
+        error: "No valid code was generated. Please try again."
       });
     }
 
     return res.status(200).json({
-      codes: filteredCodes
+      success: true,
+      codes
     });
 
   } catch (error) {
-    console.error("CodeGen API error:", error);
+    console.error("CodeGen backend error:", error);
+
+    if (error.name === "AbortError") {
+      return res.status(504).json({
+        success: false,
+        error: "Gemini took too long to respond. Please try again."
+      });
+    }
 
     return res.status(500).json({
-      error: "Code generation failed.",
-      details: "An unexpected server error occurred."
+      success: false,
+      error: "Server error while generating code.",
+      details: error.message
     });
   }
 };
