@@ -12,7 +12,7 @@ module.exports = async (req, res) => {
   if (!apiKey) {
     return res.status(500).json({
       success: false,
-      error: "GEMINI_API_KEY is missing in Vercel."
+      error: "Gemini API key is missing."
     });
   }
 
@@ -34,33 +34,26 @@ module.exports = async (req, res) => {
     if (typeof prompt !== "string" || !prompt.trim()) {
       return res.status(400).json({
         success: false,
-        error: "Enter a project description."
+        error: "Enter your project description."
       });
     }
 
-    if (prompt.length > 12000) {
+    if (prompt.length > 12000 || !languages.length) {
       return res.status(400).json({
         success: false,
-        error: "Project description is too long."
-      });
-    }
-
-    if (!languages.length) {
-      return res.status(400).json({
-        success: false,
-        error: "Select at least one programming language."
+        error: "Check your project description and language selection."
       });
     }
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 45000);
+    const timeout = setTimeout(() => controller.abort(), 55000);
 
     let response;
     let data;
 
     try {
       response = await fetch(
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
         {
           method: "POST",
           headers: {
@@ -73,27 +66,29 @@ module.exports = async (req, res) => {
               parts: [{
                 text:
                   "You are CodeGen AI, an expert programmer. " +
-                  "Generate complete, functional code for the user's project. " +
-                  "Return only valid JSON in this format: " +
-                  '{"codes":{"HTML":"complete code","CSS":"complete code"}}. ' +
-                  "Use the exact requested language names. " +
-                  "Each code value must be a string. " +
-                  "Do not use Markdown fences or add explanations. " +
-                  "Do not omit important functions or required code."
+                  "Generate complete, functional code for the requested project. " +
+                  "Return only JSON in this format: " +
+                  '{"codes":{"HTML":"code","CSS":"code"}}. ' +
+                  "Use exact requested language names. " +
+                  "Every code value must be a string. " +
+                  "No Markdown fences or explanations."
               }]
             },
             contents: [{
               role: "user",
               parts: [{
                 text:
-                  "Project description:\n" + prompt.trim() +
-                  "\n\nGenerate complete code for these languages: " +
+                  "Create this project:\n" +
+                  prompt.trim() +
+                  "\nLanguages: " +
                   languages.join(", ")
               }]
             }],
             generationConfig: {
               responseMimeType: "application/json",
-              maxOutputTokens: 8192
+              temperature: 0.2,
+              candidateCount: 1,
+              maxOutputTokens: 4096
             }
           })
         }
@@ -102,49 +97,35 @@ module.exports = async (req, res) => {
       data = await response.json().catch(() => ({}));
 
     } finally {
-      clearTimeout(timer);
+      clearTimeout(timeout);
     }
 
     if (!response.ok) {
-      console.error("Gemini API:", response.status, data);
+      console.error("Gemini API error:", response.status, data);
 
-      const status = response.status === 429 ? 429 : 502;
-
-      return res.status(status).json({
+      return res.status(502).json({
         success: false,
-        error: data.error?.message ||
-          "Gemini API request failed.",
+        error: data.error?.message || "Gemini generation failed.",
         status: response.status
       });
     }
 
     const candidate = data.candidates?.[0];
 
-    const text = candidate?.content?.parts
+    const generatedText = candidate?.content?.parts
       ?.map(part => part.text || "")
       .join("")
       .trim();
 
-    if (!text) {
+    if (!generatedText) {
       return res.status(502).json({
         success: false,
-        error: "Gemini returned an empty response.",
-        details: candidate?.finishReason || "No output received."
+        error: "Gemini returned no code.",
+        details: candidate?.finishReason || "Empty response."
       });
     }
 
-    let parsed;
-
-    try {
-      parsed = JSON.parse(text);
-    } catch {
-      return res.status(502).json({
-        success: false,
-        error: "Gemini returned invalid JSON. Please try again.",
-        details: candidate?.finishReason || "JSON parsing failed."
-      });
-    }
-
+    const parsed = JSON.parse(generatedText);
     const source = parsed.codes || parsed;
     const codes = {};
 
@@ -160,7 +141,7 @@ module.exports = async (req, res) => {
     if (!Object.keys(codes).length) {
       return res.status(502).json({
         success: false,
-        error: "No valid code was generated."
+        error: "No valid code generated."
       });
     }
 
@@ -170,18 +151,15 @@ module.exports = async (req, res) => {
     });
 
   } catch (error) {
-    console.error("CodeGen server error:", error);
+    console.error("CodeGen error:", error);
 
-    if (error.name === "AbortError") {
-      return res.status(504).json({
-        success: false,
-        error: "Gemini request timed out. Please try again."
-      });
-    }
-
-    return res.status(500).json({
+    return res.status(
+      error.name === "AbortError" ? 504 : 500
+    ).json({
       success: false,
-      error: "Server error during code generation.",
+      error: error.name === "AbortError"
+        ? "Request timed out. Please try again."
+        : "Code generation failed.",
       details: error.message
     });
   }
